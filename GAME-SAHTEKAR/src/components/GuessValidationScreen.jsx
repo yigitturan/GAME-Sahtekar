@@ -17,11 +17,19 @@ export default function GuessValidationScreen({ roomCode, room, myId }) {
   const guess = room.wordGuess || {};
   const myVote = room.validationVotes?.[myId]?.vote;
 
+  const caughtId = game.caughtImpostorId;
+  const amCaught = myId === caughtId;
+
   const correctCount = Object.values(room.validationVotes || {}).filter(
     (v) => v.vote === "correct"
   ).length;
+  const wrongCount = Object.values(room.validationVotes || {}).filter(
+    (v) => v.vote === "wrong"
+  ).length;
   const votedCount = Object.keys(room.validationVotes || {}).length;
-  const total = Object.keys(players).length;
+  // Yakalanan sahtekar hariç oy verebilenler.
+  const eligible = Object.keys(players).filter((id) => id !== caughtId).length;
+  const minVoters = Math.min(3, eligible);
 
   const vote = async (choice) => {
     setError("");
@@ -47,7 +55,10 @@ export default function GuessValidationScreen({ roomCode, room, myId }) {
       <Card glow className="stack center">
         <Timer endsAt={game.validationEndsAt} label="DOĞRULAMA SÜRESİ" onExpire={handleExpire} />
         <div className="muted">
-          {correctCount} kişi "Doğru" dedi • 3 oy gerekli
+          ✅ {correctCount} Doğru • ❌ {wrongCount} Yanlış
+        </div>
+        <div className="faint">
+          En az {minVoters} oyuncu oylamalı — çoğunluk karar verir
         </div>
       </Card>
 
@@ -64,7 +75,11 @@ export default function GuessValidationScreen({ roomCode, room, myId }) {
 
       <Card className="stack center">
         <div className="section-title">Sahtekarın tahmini doğru kabul edilsin mi?</div>
-        {myVote ? (
+        {amCaught ? (
+          <div className="hint">
+            Tahminini yaptın. Dürüst olun — kelimeyi bulup bulmadığına oyuncular karar veriyor...
+          </div>
+        ) : myVote ? (
           <div className={`badge ${myVote === "correct" ? "ready" : "danger"}`}>
             Oyun: {myVote === "correct" ? "Doğru kabul" : "Yanlış kabul"}
           </div>
@@ -79,7 +94,7 @@ export default function GuessValidationScreen({ roomCode, room, myId }) {
           </div>
         )}
         {error && <div className="alert error">{error}</div>}
-        <div className="faint">{votedCount}/{total} oyuncu oyladı</div>
+        <div className="faint">{votedCount}/{eligible} oyuncu oyladı</div>
       </Card>
 
       {isHost && (

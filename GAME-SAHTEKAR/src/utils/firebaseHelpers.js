@@ -684,17 +684,21 @@ export async function submitGuessValidationVote(roomCode, playerId, vote) {
   if (!snap.exists()) throw new Error("Oda bulunamadı.");
   const room = snap.val();
   if (room.status !== "guessValidation") throw new Error("Şu an doğrulama aşamasında değil.");
+  // Yakalanan sahtekar kendi tahminini oylayamaz.
+  if (room.game?.caughtImpostorId === playerId)
+    throw new Error("Yakalanan sahtekar oy veremez, oyuncular karar verir.");
 
   await update(ref(db, `rooms/${roomCode}/validationVotes/${playerId}`), {
     vote: vote === "correct" ? "correct" : "wrong",
     createdAt: serverTimestamp(),
   });
 
+  // Tüm uygun oyuncular (yakalanan sahtekar hariç) oyladıysa sonuçlandır.
   const after = (await get(ref(db, `rooms/${roomCode}`))).val();
-  const { isAccepted } = calculateGuessValidation(after.validationVotes, VALIDATION_THRESHOLD);
-  const totalPlayers = Object.keys(after.players || {}).length;
-  const totalVotes = Object.keys(after.validationVotes || {}).length;
-  if (isAccepted || totalVotes >= totalPlayers) {
+  const caughtId = after.game?.caughtImpostorId;
+  const eligible = Object.keys(after.players || {}).filter((id) => id !== caughtId);
+  const votedCount = Object.keys(after.validationVotes || {}).length;
+  if (votedCount >= eligible.length) {
     await finishGuessValidation(roomCode);
   }
 }
@@ -707,11 +711,14 @@ export async function finishGuessValidation(roomCode) {
   if (guard.snapshot.val() !== "resolving") return;
 
   const room = (await get(ref(db, `rooms/${roomCode}`))).val();
-  const { correctVoteCount, isAccepted } = calculateGuessValidation(
-    room.validationVotes,
-    VALIDATION_THRESHOLD
-  );
   const caughtId = room.game.caughtImpostorId;
+  // Yakalanan sahtekar hariç en az 3 oyuncu (ya da hepsi) oylamalı; çoğunluk karar verir.
+  const eligibleCount = Object.keys(room.players || {}).filter((id) => id !== caughtId).length;
+  const minVoters = Math.min(VALIDATION_THRESHOLD, eligibleCount);
+  const { correctVoteCount, wrongVoteCount, isAccepted } = calculateGuessValidation(
+    room.validationVotes,
+    minVoters
+  );
 
   if (isAccepted) {
     // Sahtekar kelimeyi bildi -> +2, tur biter, sahtekar kazanır.
@@ -724,6 +731,7 @@ export async function finishGuessValidation(roomCode) {
         wordGuess: room.wordGuess,
         guessAccepted: true,
         correctVoteCount,
+        wrongVoteCount,
         validationVotes: room.validationVotes || {},
         eliminated: {
           name: room.players[caughtId]?.name,
@@ -739,6 +747,7 @@ export async function finishGuessValidation(roomCode) {
       wordGuess: room.wordGuess,
       guessAccepted: false,
       correctVoteCount,
+      wrongVoteCount,
       validationVotes: room.validationVotes || {},
     };
     // resolveImpostorEliminated içinde roundResult/continue belirlenecek;

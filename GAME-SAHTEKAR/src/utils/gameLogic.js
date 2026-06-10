@@ -122,12 +122,18 @@ export function buildVoteMap(players) {
   return map;
 }
 
-export function calculateGuessValidation(validationVotes, threshold = VALIDATION_THRESHOLD) {
+// En az `minVoters` oyuncu "evet/hayır" verince çoğunluk karar verir.
+// "Doğru" oyu "Yanlış"tan fazlaysa tahmin kabul edilir.
+export function calculateGuessValidation(validationVotes, minVoters = VALIDATION_THRESHOLD) {
   let correctVoteCount = 0;
+  let wrongVoteCount = 0;
   Object.values(validationVotes || {}).forEach((v) => {
     if (v.vote === "correct") correctVoteCount++;
+    else if (v.vote === "wrong") wrongVoteCount++;
   });
-  return { correctVoteCount, isAccepted: correctVoteCount >= threshold };
+  const totalVotes = correctVoteCount + wrongVoteCount;
+  const isAccepted = totalVotes >= minVoters && correctVoteCount > wrongVoteCount;
+  return { correctVoteCount, wrongVoteCount, totalVotes, isAccepted };
 }
 
 // Sıra düzeni — yalnızca hayatta olanlar.
