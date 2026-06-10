@@ -1,43 +1,45 @@
 /* ============================================================
-   SAHTEKAR — Açık (light) turkuaz-yeşil tema
-   Modern, dinamik, akıcı animasyonlar (transform/opacity bazlı).
+   SAHTEKAR — Mor "Wisteria" teması
+   Lavanta arka plan, beyaz kartlar; dinamik/akıcı animasyonlar.
+   Palet: #D3D3FF lavanta · #9400D3 koyu mor · #D8BFD8 thistle · #ED80E9 pembe-mor
+   (Değişkenler eski isimleriyle kalır; sadece DEĞERLER mora geçirildi.)
    ============================================================ */
 
 :root {
-  /* Ana palet — canlı turkuaz-yeşil */
-  --teal-50: #ecfdf7;
-  --teal-100: #d1faec;
-  --teal-200: #a7f3d8;
-  --teal-300: #6ee7c0;
-  --teal-400: #34d8a8;
-  --teal-500: #14c89a;
-  --teal-600: #06b18a;
-  --teal-700: #0a8f74;
-  --teal-800: #0d7160;
-  --teal-900: #0f5b4f;
+  /* Ana palet — mor tonları (açıktan koyuya) */
+  --teal-50: #faf5ff;
+  --teal-100: #f1e6fe;
+  --teal-200: #e4d3ff;
+  --teal-300: #d3b8ff;
+  --teal-400: #b97cf0;
+  --teal-500: #a64fe0;
+  --teal-600: #9400d3;
+  --teal-700: #7c0fbf;
+  --teal-800: #5f1aa0;
+  --teal-900: #3f1170;
 
-  --aqua: #22d3ee;
-  --mint: #5eead4;
-  --lime: #86efac;
+  --aqua: #ed80e9;
+  --mint: #d8bfd8;
+  --lime: #d3d3ff;
 
-  --bg: #f2fbf8;
-  --bg-grad-1: #e6fbf4;
-  --bg-grad-2: #d6f5ff;
-  --bg-grad-3: #eafef4;
+  --bg: #f4eefb;
+  --bg-grad-1: #ede4fb;
+  --bg-grad-2: #f3d9f6;
+  --bg-grad-3: #e7e0ff;
 
   --surface: #ffffff;
-  --surface-2: #f5fdfa;
-  --surface-3: #eafaf4;
-  --border: #cdeee2;
-  --border-strong: #a7e3cf;
+  --surface-2: #faf6ff;
+  --surface-3: #f3ecfb;
+  --border: #e6dbf5;
+  --border-strong: #d3bdf0;
 
-  --text: #0c3b32;
-  --text-soft: #2c5e54;
-  --muted: #5b8378;
-  --faint: #8aa9a0;
+  --text: #2a1a3e;
+  --text-soft: #4a3568;
+  --muted: #7a6595;
+  --faint: #a896c0;
 
-  --primary: var(--teal-500);
-  --primary-d: var(--teal-600);
+  --primary: var(--teal-600);
+  --primary-d: var(--teal-700);
   --good: #16c784;
   --warn: #f6a609;
   --danger: #ff5d73;
@@ -45,10 +47,10 @@
   --impostor: #ff5d73;
   --civilian: var(--teal-600);
 
-  --shadow-sm: 0 2px 8px rgba(13, 113, 96, 0.08);
-  --shadow: 0 8px 24px rgba(13, 113, 96, 0.12);
-  --shadow-lg: 0 18px 50px rgba(13, 113, 96, 0.18);
-  --glow: 0 0 0 4px rgba(20, 200, 154, 0.14);
+  --shadow-sm: 0 2px 8px rgba(95, 26, 160, 0.08);
+  --shadow: 0 8px 24px rgba(95, 26, 160, 0.14);
+  --shadow-lg: 0 18px 50px rgba(95, 26, 160, 0.20);
+  --glow: 0 0 0 4px rgba(237, 128, 233, 0.22);
 
   --radius: 18px;
   --radius-sm: 12px;
@@ -515,7 +517,205 @@ body {
   * { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
 }
 
+/* ============================================================
+   In-game layout: ana içerik + sağ panel (masaüstü) / üst şerit (mobil)
+   ============================================================ */
+.game-layout {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 22px 16px 60px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 22px;
+  align-items: start;
+}
+.game-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.game-side { position: sticky; top: 78px; display: flex; flex-direction: column; gap: 14px; }
+
+/* ---------- Sidebar panel ---------- */
+.side-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  animation: cardIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.side-title {
+  display: flex; align-items: center; gap: 8px;
+  font-weight: 900; font-size: 0.95rem; color: var(--text);
+  letter-spacing: 0.4px;
+  margin-bottom: 12px;
+}
+.side-title .pill-count {
+  margin-left: auto;
+  font-size: 0.72rem; font-weight: 800;
+  background: var(--surface-3); color: var(--muted);
+  border: 1px solid var(--border);
+  padding: 2px 9px; border-radius: 999px;
+}
+.side-scores { display: flex; flex-direction: column; gap: 7px; }
+.side-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: transform 0.16s ease, border-color 0.2s ease;
+  animation: slideIn 0.35s ease both;
+}
+.side-row:hover { transform: translateX(2px); }
+.side-row.me { border-color: var(--teal-400); background: var(--teal-50); }
+.side-row.rank-1 { background: linear-gradient(135deg, var(--teal-50), #fff); border-color: var(--teal-300); }
+.side-row.is-elim { opacity: 0.55; filter: grayscale(0.5); }
+.side-rank { width: 22px; text-align: center; font-weight: 900; font-size: 0.85rem; color: var(--muted); }
+.side-row.rank-1 .side-rank { color: var(--teal-600); }
+.side-av {
+  position: relative;
+  width: 34px; height: 34px; flex: none;
+  display: grid; place-items: center; font-size: 19px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--teal-100), var(--teal-200));
+}
+.side-av .dot {
+  position: absolute; right: -1px; bottom: -1px;
+  width: 10px; height: 10px; border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--faint);
+}
+.side-av .dot.on { background: var(--good); }
+.side-name { flex: 1; min-width: 0; font-weight: 800; font-size: 0.88rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-name .you { color: var(--teal-600); font-size: 0.72rem; margin-left: 4px; }
+.side-pts { font-weight: 900; font-size: 1rem; color: var(--teal-700); min-width: 26px; text-align: right; }
+.side-mini-tag { font-size: 0.62rem; font-weight: 800; color: var(--muted); }
+
+/* ---------- Turn order strip ---------- */
+.turn-strip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 12px;
+  box-shadow: var(--shadow-sm);
+}
+.turn-strip-title { font-size: 0.72rem; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); text-align: center; margin-bottom: 10px; }
+.turn-track {
+  display: flex; align-items: flex-start; gap: 6px;
+  overflow-x: auto; padding: 4px 2px 8px;
+  scrollbar-width: thin;
+}
+.turn-node {
+  flex: none;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  width: 62px;
+  position: relative;
+  transition: transform 0.2s ease;
+}
+.turn-node .t-av {
+  width: 46px; height: 46px;
+  display: grid; place-items: center; font-size: 24px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--surface-3), var(--surface-2));
+  border: 2px solid var(--border);
+  filter: grayscale(0.7) opacity(0.55);
+  transition: filter 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease, border-color 0.3s ease;
+}
+.turn-node .t-name { font-size: 0.68rem; font-weight: 700; color: var(--faint); max-width: 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.turn-node.done .t-av { filter: grayscale(0) opacity(1); border-color: var(--teal-200); }
+.turn-node.done .t-name { color: var(--muted); }
+.turn-node.done .t-av::after {
+  content: "✓"; position: absolute;
+  right: 0; top: 0;
+  width: 16px; height: 16px; font-size: 10px;
+  display: grid; place-items: center;
+  background: var(--good); color: #fff; border-radius: 50%;
+  border: 2px solid var(--surface);
+}
+.turn-node.active { transform: translateY(-3px); }
+.turn-node.active .t-av {
+  filter: none;
+  border-color: var(--aqua);
+  background: linear-gradient(135deg, var(--teal-300), var(--aqua));
+  box-shadow: 0 0 0 4px rgba(237,128,233,0.30), 0 0 22px 4px rgba(237,128,233,0.55);
+  animation: glowPulse 1.5s ease-in-out infinite;
+}
+.turn-node.active .t-name { color: var(--teal-700); font-weight: 900; }
+.turn-node .t-pos { position: absolute; left: 2px; top: 0; font-size: 0.6rem; font-weight: 900; color: var(--faint); }
+
+/* freshly submitted clue pops into the list */
+.clue-card.fresh { animation: clueEnter 0.6s cubic-bezier(0.18, 1.3, 0.4, 1) both; border-left-color: var(--aqua); box-shadow: 0 0 0 3px rgba(237,128,233,0.18); }
+
+/* ============================================================
+   Voting — liste düzeni, aday altında canlı oy verenler
+   ============================================================ */
+.vote-board { display: flex; flex-direction: column; gap: 12px; }
+.vote-cand {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  animation: popIn 0.4s cubic-bezier(0.22, 1.4, 0.4, 1) both;
+}
+.vote-cand.clickable { cursor: pointer; }
+.vote-cand.clickable:hover { transform: translateY(-2px); border-color: var(--teal-300); box-shadow: var(--shadow); }
+.vote-cand.my-vote { border-color: var(--teal-500); background: var(--teal-50); box-shadow: var(--glow); }
+.vote-cand.is-me { border-style: dashed; }
+.vote-cand-head { display: flex; align-items: center; gap: 12px; }
+.vote-cand-av {
+  width: 48px; height: 48px; flex: none;
+  display: grid; place-items: center; font-size: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--teal-100), var(--teal-200));
+  box-shadow: var(--shadow-sm);
+}
+.vote-cand-name { flex: 1; min-width: 0; font-weight: 900; font-size: 1rem; color: var(--text); }
+.vote-cand-name .me-tag { font-size: 0.72rem; color: var(--teal-600); font-weight: 800; margin-left: 6px; }
+.vote-count {
+  display: flex; align-items: center; gap: 5px;
+  font-weight: 900; font-size: 0.92rem; color: var(--teal-700);
+  background: var(--surface-3); border: 1px solid var(--border);
+  padding: 4px 11px; border-radius: 999px;
+  transition: transform 0.2s ease;
+}
+.vote-count.has { background: linear-gradient(135deg, var(--teal-400), var(--aqua)); color: #fff; border-color: transparent; }
+.voter-strip {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-top: 10px; padding-top: 10px;
+  border-top: 1px dashed var(--border-strong);
+  min-height: 4px;
+}
+.voter-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 999px; padding: 3px 10px 3px 4px;
+  font-size: 0.78rem; font-weight: 800; color: var(--text-soft);
+  animation: popIn 0.35s cubic-bezier(0.22, 1.5, 0.4, 1) both;
+}
+.voter-chip .vc-av { font-size: 16px; }
+.voter-chip.is-me { background: var(--teal-50); border-color: var(--teal-300); color: var(--teal-700); }
+.voter-empty { font-size: 0.78rem; color: var(--faint); font-style: italic; }
+.vote-foot { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; color: var(--muted); font-size: 0.85rem; }
+
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(237,128,233,0.28), 0 0 18px 3px rgba(237,128,233,0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(237,128,233,0.40), 0 0 28px 7px rgba(237,128,233,0.70); }
+}
+@keyframes clueEnter {
+  0% { opacity: 0; transform: translateY(-18px) scale(0.94); }
+  60% { transform: translateY(2px) scale(1.01); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 /* ---------- Mobile ---------- */
+@media (max-width: 880px) {
+  .game-layout { grid-template-columns: 1fr; gap: 14px; padding: 16px 14px 50px; }
+  .game-side { position: static; order: -1; }
+  /* mobilde panel yatay/kompakt görünür */
+  .side-scores { flex-direction: row; flex-wrap: wrap; }
+  .side-row { flex: 1 1 calc(50% - 4px); min-width: 130px; }
+}
+
 @media (max-width: 520px) {
   .app-shell { padding: 16px 12px 50px; }
   .app-title { font-size: 2.1rem; }
@@ -524,4 +724,5 @@ body {
   .room-code { font-size: 1.5rem; letter-spacing: 5px; }
   .player-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
   .nav-sub { display: none; }
+  .side-row { flex: 1 1 100%; }
 }

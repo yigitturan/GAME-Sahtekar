@@ -3,6 +3,8 @@ import Card from "./Card.jsx";
 import Button from "./Button.jsx";
 import WordCard from "./WordCard.jsx";
 import ClueList from "./ClueList.jsx";
+import TurnStrip from "./TurnStrip.jsx";
+import EventBanner from "./EventBanner.jsx";
 import { submitClue } from "../utils/firebaseHelpers.js";
 
 export default function ClueScreen({ roomCode, room, myId }) {
@@ -39,6 +41,10 @@ export default function ClueScreen({ roomCode, room, myId }) {
         </span>
         <h2 className="section-title">Sırayla ipucu verin</h2>
       </div>
+
+      <EventBanner event={game.lastEvent} />
+
+      <TurnStrip room={room} myId={myId} />
 
       {isImpostor ? (
         <WordCard hidden category={game.category} />

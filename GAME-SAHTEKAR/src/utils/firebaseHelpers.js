@@ -285,7 +285,8 @@ export async function submitClue(roomCode, playerId, clueText) {
   if (room.status !== "clue") throw new Error("Şu an ipucu aşamasında değil.");
   if (room.game?.currentTurnPlayerId !== playerId) throw new Error("Sıra sende değil.");
 
-  const clueId = `${room.game.currentRound}_${playerId}_${Date.now()}`;
+  const cycle = room.game.cycle || 1;
+  const clueId = `${cycle}_${room.game.currentRound}_${playerId}_${Date.now()}`;
   const updates = {};
   updates[`rooms/${roomCode}/clues/${clueId}`] = {
     playerId,
@@ -293,6 +294,7 @@ export async function submitClue(roomCode, playerId, clueText) {
     avatar: room.players[playerId]?.avatar || "🙂",
     text,
     round: room.game.currentRound,
+    cycle, // hangi tur (eleme döngüsü) — birikmiş ipuçlarını gruplamak için
     createdAt: serverTimestamp(),
   };
 
@@ -365,19 +367,45 @@ export async function submitVote(roomCode, voterId, targetId) {
   }
 }
 
-// ---------- Yardımcı: tura devam (yeni döngü) ----------
-function continueCycleUpdates(roomCode, room, lastEvent) {
-  const settings = { ...DEFAULT_SETTINGS, ...(room.settings || {}) };
-  const updates = {};
-  updates[`rooms/${roomCode}/status`] = "discussion";
-  updates[`rooms/${roomCode}/game/cycle`] = (room.game?.cycle || 1) + 1;
-  updates[`rooms/${roomCode}/game/discussionEndsAt`] =
-    Date.now() + settings.discussionTimeSeconds * 1000;
-  updates[`rooms/${roomCode}/game/phaseStartedAt`] = serverTimestamp();
-  updates[`rooms/${roomCode}/game/lastEvent`] = lastEvent;
-  // Canlı oyuncuların oylarını sıfırla.
+// ---------- Yardımcı: yeni "tur"a devam (AYNI kelime, AYNI sahtekar, İPUCU fazı) ----------
+// Sahtekar henüz bulunmadıysa oyun yeni kelimeyle DEĞİL aynı kelimeyle, elenenler
+// olmadan ipucu vermeyle devam eder. addDeltas gizli (pending) skor olarak birikir;
+// oyunculara turun sonuna kadar GÖSTERİLMEZ (sahtekar belli olmasın diye).
+function continueWithCluePhase(roomCode, room, lastEvent, addDeltas = {}, eliminatedId = null) {
+  // Elemeyi uygula (sıra düzenini buna göre kur).
+  const afterPlayers = {};
   Object.entries(room.players || {}).forEach(([id, p]) => {
-    if (!p.isEliminated) {
+    afterPlayers[id] = {
+      ...p,
+      isEliminated: eliminatedId === id ? true : !!p.isEliminated,
+    };
+  });
+  const aliveOrder = buildTurnOrder(afterPlayers); // hayatta olanların rastgele sırası
+
+  // Gizli puanları biriktir.
+  const pending = { ...(room.game?.pendingDeltas || {}) };
+  Object.entries(addDeltas || {}).forEach(([id, d]) => {
+    pending[id] = (pending[id] || 0) + d;
+  });
+
+  const updates = {};
+  if (eliminatedId) {
+    updates[`rooms/${roomCode}/players/${eliminatedId}/isEliminated`] = true;
+  }
+  updates[`rooms/${roomCode}/status`] = "clue";
+  // Eski ipuçları EKRANDA KALIR (sahtekar bulunana dek aynı kelime sürüyor).
+  // Yalnızca yeni round (yeni kelime) başlayınca temizlenirler.
+  updates[`rooms/${roomCode}/game/cycle`] = (room.game?.cycle || 1) + 1;
+  updates[`rooms/${roomCode}/game/currentRound`] = 1; // ipucu alt-turu sıfırlanır
+  updates[`rooms/${roomCode}/game/turnOrder`] = aliveOrder;
+  updates[`rooms/${roomCode}/game/currentTurnIndex`] = 0;
+  updates[`rooms/${roomCode}/game/currentTurnPlayerId`] = aliveOrder[0] || null;
+  updates[`rooms/${roomCode}/game/pendingDeltas`] = pending;
+  updates[`rooms/${roomCode}/game/lastEvent`] = lastEvent;
+  updates[`rooms/${roomCode}/game/phaseStartedAt`] = serverTimestamp();
+  // Canlı oyuncuların oylarını sıfırla.
+  Object.keys(afterPlayers).forEach((id) => {
+    if (!afterPlayers[id].isEliminated) {
       updates[`rooms/${roomCode}/players/${id}/voteFor`] = null;
       updates[`rooms/${roomCode}/players/${id}/hasVoted`] = false;
     }
@@ -386,14 +414,23 @@ function continueCycleUpdates(roomCode, room, lastEvent) {
   return updates;
 }
 
-// ---------- Yardımcı: turu bitir (skor uygula + roundResult) ----------
+// ---------- Yardımcı: turu bitir (gizli + son skorları uygula + roundResult) ----------
 function endRoundUpdates(roomCode, room, { winner, reason, scoreDeltas, extra = {} }) {
   const updates = {};
-  // Skorları uygula.
-  Object.entries(scoreDeltas || {}).forEach(([id, delta]) => {
+  // Tur boyunca biriken gizli puanlar + bu turun son puanlarını birleştir.
+  const pending = room.game?.pendingDeltas || {};
+  const finalDeltas = { ...pending };
+  Object.entries(scoreDeltas || {}).forEach(([id, d]) => {
+    finalDeltas[id] = (finalDeltas[id] || 0) + d;
+  });
+
+  // Skorları şimdi (turun sonunda) uygula — artık herkese gösterilebilir.
+  Object.entries(finalDeltas).forEach(([id, delta]) => {
     const cur = room.players[id]?.score || 0;
     updates[`rooms/${roomCode}/players/${id}/score`] = cur + delta;
   });
+  // Gizli birikimi temizle.
+  updates[`rooms/${roomCode}/game/pendingDeltas`] = null;
 
   const impostorIds = Object.keys(room.game?.impostorIds || {});
   const impostors = {};
@@ -403,10 +440,10 @@ function endRoundUpdates(roomCode, room, { winner, reason, scoreDeltas, extra = 
       avatar: room.players[id]?.avatar || "🙂",
     };
   });
-  // Skor tablosunu güncel haliyle hesapla (deltaları yansıt).
+  // Skor tablosunu güncel haliyle hesapla (tüm deltaları yansıt).
   const projected = {};
   Object.entries(room.players || {}).forEach(([id, p]) => {
-    projected[id] = { ...p, score: (p.score || 0) + (scoreDeltas?.[id] || 0) };
+    projected[id] = { ...p, score: (p.score || 0) + (finalDeltas[id] || 0) };
   });
 
   const settings = { ...DEFAULT_SETTINGS, ...(room.settings || {}) };
@@ -421,7 +458,7 @@ function endRoundUpdates(roomCode, room, { winner, reason, scoreDeltas, extra = 
     totalRounds: settings.totalRounds,
     voteMap: room.game?.lastVoteMap || {},
     scoreboard: buildScoreboard(projected),
-    scoreDeltas: scoreDeltas || {},
+    scoreDeltas: finalDeltas,
     ...extra,
   };
   updates[`rooms/${roomCode}/updatedAt`] = serverTimestamp();
@@ -445,12 +482,25 @@ export async function finishVoting(roomCode) {
   room.game.lastVoteMap = voteMap;
   await update(ref(db, `rooms/${roomCode}/game`), { lastVoteMap: voteMap });
 
-  // Eşitlik / oy yok -> kimse elenmez, tekrar döngü.
+  // Eşitlik / oy yok -> kimse elenmez. Sahtekar gizlice kazanmış sayılır (+1),
+  // puan gösterilmeden yeni ipucu turuna geçilir.
   if (result.tie) {
-    const updates = continueCycleUpdates(roomCode, room, {
-      type: "tie",
-      message: "Eşitlik oldu, kimse elenmedi. Tekrar tartışıp oylayın.",
+    const tieDeltas = {};
+    Object.entries(room.players).forEach(([id, p]) => {
+      if (!p.isEliminated && p.role === "impostor") {
+        tieDeltas[id] = (tieDeltas[id] || 0) + SCORE.IMPOSTOR_PER_ELIMINATION;
+      }
     });
+    const updates = continueWithCluePhase(
+      roomCode,
+      room,
+      {
+        type: "tie",
+        message: "Eşitlik! Kimse elenmedi — sahtekar gizlice puan kazandı. Yeni ipucu turu.",
+      },
+      tieDeltas,
+      null
+    );
     await update(ref(db), updates);
     return;
   }
@@ -459,14 +509,11 @@ export async function finishVoting(roomCode) {
   const outPlayer = room.players[outId];
 
   if (!result.votedOutIsImpostor) {
-    // Masum elendi -> her canlı sahtekara +1.
-    const updates = {};
-    updates[`rooms/${roomCode}/players/${outId}/isEliminated`] = true;
-
-    const scoreDeltas = {};
+    // Masum elendi -> bu eleme için her canlı sahtekara +1 (GİZLİ).
+    const elimDeltas = {};
     Object.entries(room.players).forEach(([id, p]) => {
       if (!p.isEliminated && p.role === "impostor") {
-        scoreDeltas[id] = (scoreDeltas[id] || 0) + SCORE.IMPOSTOR_PER_ELIMINATION;
+        elimDeltas[id] = (elimDeltas[id] || 0) + SCORE.IMPOSTOR_PER_ELIMINATION;
       }
     });
 
@@ -475,16 +522,19 @@ export async function finishVoting(roomCode) {
     const { impostors, civilians } = aliveCounts(after);
 
     if (civilians <= impostors) {
-      // Sahtekarlar turu kazandı -> her canlı sahtekara +2.
+      // 1'e 1 kaldı -> sahtekar turu TAM kazandı: ek +2. Tur biter, puanlar açıklanır.
+      const fullDeltas = { ...elimDeltas };
       Object.entries(after).forEach(([id, p]) => {
         if (!p.isEliminated && p.role === "impostor") {
-          scoreDeltas[id] = (scoreDeltas[id] || 0) + SCORE.IMPOSTOR_FULL_WIN;
+          fullDeltas[id] = (fullDeltas[id] || 0) + SCORE.IMPOSTOR_FULL_WIN;
         }
       });
+      const updates = {};
+      updates[`rooms/${roomCode}/players/${outId}/isEliminated`] = true;
       const endU = endRoundUpdates(roomCode, room, {
         winner: "impostors",
-        reason: `${outPlayer?.name} elendi (masumdu). Sahtekarlar üstün geldi!`,
-        scoreDeltas,
+        reason: `${outPlayer?.name} elendi (masumdu). Sahtekar 1'e 1 kalıp turu kazandı!`,
+        scoreDeltas: fullDeltas,
         extra: {
           eliminated: {
             name: outPlayer?.name,
@@ -495,19 +545,22 @@ export async function finishVoting(roomCode) {
       });
       await update(ref(db), { ...updates, ...endU });
     } else {
-      // Devam: önce skorları yaz, sonra yeni döngü.
-      Object.entries(scoreDeltas).forEach(([id, d]) => {
-        updates[`rooms/${roomCode}/players/${id}/score`] =
-          (room.players[id]?.score || 0) + d;
-      });
-      const cont = continueCycleUpdates(roomCode, room, {
-        type: "eliminated",
-        role: "civilian",
-        name: outPlayer?.name,
-        avatar: outPlayer?.avatar,
-        message: `${outPlayer?.name} elendi ama sahtekar değildi! Sahtekar puan kazandı.`,
-      });
-      await update(ref(db), { ...updates, ...cont });
+      // Sahtekar daha bulunmadı -> aynı kelimeyle, elenenler olmadan yeni ipucu turu.
+      // Puan GİZLİ (pendingDeltas) birikir, gösterilmez.
+      const cont = continueWithCluePhase(
+        roomCode,
+        room,
+        {
+          type: "eliminated",
+          role: "civilian",
+          name: outPlayer?.name,
+          avatar: outPlayer?.avatar,
+          message: `${outPlayer?.name} elendi ama sahtekar değildi! Sahtekar gizlice puan kazandı. Aynı kelimeyle yeni ipucu turu.`,
+        },
+        elimDeltas,
+        outId
+      );
+      await update(ref(db), cont);
     }
     return;
   }
@@ -562,15 +615,21 @@ async function resolveImpostorEliminated(roomCode, room, impostorId, reasonPrefi
     });
     await update(ref(db), { ...updates, ...endU });
   } else {
-    // Hâlâ sahtekar var -> devam.
-    const cont = continueCycleUpdates(roomCode, room, {
-      type: "eliminated",
-      role: "impostor",
-      name: room.players[impostorId]?.name,
-      avatar: room.players[impostorId]?.avatar,
-      message: `${reasonPrefix} Bir sahtekar elendi ama hâlâ aranızda sahtekar var!`,
-    });
-    await update(ref(db), { ...updates, ...cont });
+    // Hâlâ sahtekar var -> aynı kelimeyle yeni ipucu turu.
+    const cont = continueWithCluePhase(
+      roomCode,
+      room,
+      {
+        type: "eliminated",
+        role: "impostor",
+        name: room.players[impostorId]?.name,
+        avatar: room.players[impostorId]?.avatar,
+        message: `${reasonPrefix} Bir sahtekar elendi ama hâlâ aranızda sahtekar var!`,
+      },
+      {},
+      impostorId
+    );
+    await update(ref(db), cont);
   }
 }
 
@@ -723,14 +782,20 @@ async function resolveImpostorEliminatedWithExtra(roomCode, room, impostorId, re
     });
     await update(ref(db), { ...updates, ...endU });
   } else {
-    const cont = continueCycleUpdates(roomCode, room, {
-      type: "eliminated",
-      role: "impostor",
-      name: room.players[impostorId]?.name,
-      avatar: room.players[impostorId]?.avatar,
-      message: `${reasonPrefix} Bir sahtekar elendi ama hâlâ aranızda sahtekar var!`,
-    });
-    await update(ref(db), { ...updates, ...cont });
+    const cont = continueWithCluePhase(
+      roomCode,
+      room,
+      {
+        type: "eliminated",
+        role: "impostor",
+        name: room.players[impostorId]?.name,
+        avatar: room.players[impostorId]?.avatar,
+        message: `${reasonPrefix} Bir sahtekar elendi ama hâlâ aranızda sahtekar var!`,
+      },
+      {},
+      impostorId
+    );
+    await update(ref(db), cont);
   }
 }
 

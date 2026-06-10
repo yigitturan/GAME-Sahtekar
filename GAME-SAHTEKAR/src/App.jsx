@@ -13,6 +13,7 @@ import {
 } from "./utils/firebaseHelpers.js";
 
 import Navbar from "./components/Navbar.jsx";
+import GameSidebar from "./components/GameSidebar.jsx";
 import PlayerNameForm from "./components/PlayerNameForm.jsx";
 import Lobby from "./components/Lobby.jsx";
 import RoleRevealScreen from "./components/RoleRevealScreen.jsx";
@@ -186,6 +187,21 @@ export default function App() {
       ? null
       : room.roundResult?.roundNumber || game.roundNumber || null;
 
+  // Bu aşamalarda sağ panel (skor/oyuncu takibi) görünür.
+  const sidebarStatuses = ["clue", "discussion", "voting", "guess", "guessValidation"];
+  const showSidebar = sidebarStatuses.includes(room.status);
+
+  const content =
+    screens[room.status] ||
+    (room.status === "resolving" ? (
+      <div className="loading" style={{ height: "40vh" }}>
+        <div className="spinner" />
+        <div>Sonuç hesaplanıyor...</div>
+      </div>
+    ) : (
+      <Lobby {...props} />
+    ));
+
   return (
     <>
       <Navbar
@@ -194,17 +210,14 @@ export default function App() {
         totalRounds={settings.totalRounds}
         onLeave={handleLeave}
       />
-      <div className="app-shell">
-        {screens[room.status] ||
-          (room.status === "resolving" ? (
-            <div className="loading" style={{ height: "40vh" }}>
-              <div className="spinner" />
-              <div>Sonuç hesaplanıyor...</div>
-            </div>
-          ) : (
-            <Lobby {...props} />
-          ))}
-      </div>
+      {showSidebar ? (
+        <div className="game-layout">
+          <div className="game-main">{content}</div>
+          <GameSidebar room={room} myId={playerId} />
+        </div>
+      ) : (
+        <div className="app-shell">{content}</div>
+      )}
     </>
   );
 }
