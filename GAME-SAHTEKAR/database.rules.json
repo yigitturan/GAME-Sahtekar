@@ -1,0 +1,19 @@
+{
+  "rules": {
+    "rooms": {
+      "$roomCode": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.hasChildren(['hostId', 'status']) || !newData.exists()",
+        "status": {
+          ".validate": "newData.isString()"
+        },
+        "players": {
+          "$playerId": {
+            ".validate": "newData.hasChildren(['name']) || !newData.exists()"
+          }
+        }
+      }
+    }
+  }
+}
